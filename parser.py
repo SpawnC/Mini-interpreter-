@@ -1,153 +1,243 @@
 from tokens import TokenType
 from ast_nodes import *
+
+
 class Parser:
     def __init__(self, tokens):
         self.tokens = tokens
         self.pos = 0
+
     def current(self):
         return self.tokens[self.pos]
-    def eat(self, token_type):
-        if self.current().type == token_type:
-            self.pos += 1
-            return True
-        return False
-    def expect(self, token_type):
-        if self.current().type == token_type:
+
+    def accept(self, kind):
+        if self.current().type == kind:
             token = self.current()
             self.pos += 1
             return token
-        raise SyntaxError(f"Expected {token_type}, got {self.current().type}")
+        return None
+
+    def expect(self, kind):
+        token = self.accept(kind)
+        if token is None:
+            raise SyntaxError(
+                f"Expected {kind.name}, got {self.current().type.name} "
+                f"at line {self.current().line}, column {self.current().column}"
+            )
+        return token
+
     def parse_program(self):
-        stmts = []
+        items = []
         while self.current().type != TokenType.EOF:
-            stmts.append(self.parse_statement())
-        return Program(stmts)
+            items.append(self.parse_statement())
+        return Program(items)
+
     def parse_statement(self):
-        token = self.current()
-        if token.type in [TokenType.INT, TokenType.FLOAT, TokenType.INTR]:
+        t = self.current().type
+
+        if t in (TokenType.INT, TokenType.FLOAT, TokenType.INTR):
             return self.parse_declaration()
-        elif token.type == TokenType.PRINTF:
+        if t == TokenType.PRINTF:
             return self.parse_printf()
-        elif token.type == TokenType.SCANF:
+        if t == TokenType.SCANF:
             return self.parse_scanf()
-        elif token.type == TokenType.SWITCH:
+        if t == TokenType.SWITCH:
             return self.parse_switch()
-        elif token.type == TokenType.IDENTIFIER:
-            return self.parse_assignment()
-        elif token.type == Token.Type.TUER:
-            return self.parse_assignment()
-        else:
+        if t == TokenType.TUER:
             return self.parse_tuer()
+        if t == TokenType.IDENTIFIER:
+            return self.parse_assignment()
+        if t == TokenType.BREAK:
+            self.expect(TokenType.BREAK)
+            self.expect(TokenType.SEMICOLON)
+            return None
+
+        raise SyntaxError(
+            f"Unexpected token {self.current().type.name} "
+            f"at line {self.current().line}"
+        )
+
     def parse_declaration(self):
-        var_type = self.current().type.name.lower()
+        typ = self.current().type.name.lower()
         self.pos += 1
         name = self.expect(TokenType.IDENTIFIER).value
+
+        value = (
+            None
+            if self.accept(TokenType.SEMICOLON)
+            else self._decl_value()
+        )
+
+        return Declaration(typ, name, value)
+
+    def _decl_value(self):
         self.expect(TokenType.ASSIGN)
         value = self.parse_expression()
         self.expect(TokenType.SEMICOLON)
-        return Declaration(var_type, name, value)
+        return value
+
     def parse_assignment(self):
         name = self.expect(TokenType.IDENTIFIER).value
         self.expect(TokenType.ASSIGN)
         value = self.parse_expression()
         self.expect(TokenType.SEMICOLON)
-        return Declaration(None, name, value)  
+        return Declaration(None, name, value)
+
     def parse_printf(self):
-        self.eat(TokenType.PRINTF)
+        self.expect(TokenType.PRINTF)
         self.expect(TokenType.LPAREN)
-        format_str = self.expect(TokenType.STRING).value
+        fmt = self.expect(TokenType.STRING).value
         args = []
-        if self.current().type == TokenType.COMMA:
-            self.eat(TokenType.COMMA)
+
+        while self.accept(TokenType.COMMA):
             args.append(self.parse_expression())
-            while self.current().type == TokenType.COMMA:
-                self.eat(TokenType.COMMA)
-                args.append(self.parse_expression())
+
         self.expect(TokenType.RPAREN)
         self.expect(TokenType.SEMICOLON)
-        return Printf(format_str, args)
+
+        return Printf(fmt, args)
+
     def parse_scanf(self):
-        self.eat(TokenType.SCANF)
+        self.expect(TokenType.SCANF)
         self.expect(TokenType.LPAREN)
-        format_str = self.expect(TokenType.STRING).value
+        fmt = self.expect(TokenType.STRING).value
         args = []
-        if self.current().type == TokenType.COMMA:
-            self.eat(TokenType.COMMA)
+
+        while self.accept(TokenType.COMMA):
             args.append(self.expect(TokenType.IDENTIFIER).value)
-            while self.current().type == TokenType.COMMA:
-                self.eat(TokenType.COMMA)
-                args.append(self.expect(TokenType.IDENTIFIER).value)
+
         self.expect(TokenType.RPAREN)
         self.expect(TokenType.SEMICOLON)
-        return Scanf(format_str, args)
+
+        return Scanf(fmt, args)
+
+    def parse_tuer(self):
+        self.expect(TokenType.TUER)
+        self.expect(TokenType.LPAREN)
+        fmt = self.expect(TokenType.STRING).value
+        self.expect(TokenType.COMMA)
+        name = self.expect(TokenType.IDENTIFIER).value
+        self.expect(TokenType.RPAREN)
+        self.expect(TokenType.SEMICOLON)
+
+        return Tuer(fmt, name)
+
     def parse_switch(self):
-        self.eat(TokenType.SWITCH)
+        self.expect(TokenType.SWITCH)
         self.expect(TokenType.LPAREN)
         expr = self.parse_expression()
         self.expect(TokenType.RPAREN)
         self.expect(TokenType.LBRACE)
+
         cases = []
         default = None
+
         while self.current().type != TokenType.RBRACE:
-            if self.current().type == TokenType.CASE:
-                self.eat(TokenType.CASE)
-                value_token = self.expect(TokenType.NUMBER)
+            if self.accept(TokenType.CASE):
+                sign = -1 if self.accept(TokenType.MINUS) else 1
+                val = self.current()
+
+                if val.type not in (
+                    TokenType.NUMBER,
+                    TokenType.FLOAT_NUMBER
+                ):
+                    raise SyntaxError(
+                        'case requires a numeric constant'
+                    )
+
+                self.pos += 1
                 self.expect(TokenType.COLON)
                 body = []
-                while self.current().type not in [TokenType.CASE, TokenType.DEFAULT, TokenType.RBRACE]:
-                    body.append(self.parse_statement())
-                cases.append(Case(value_token.value, body))
-            elif self.current().type == TokenType.DEFAULT:
-                self.eat(TokenType.DEFAULT)
+
+                while self.current().type not in (
+                    TokenType.CASE,
+                    TokenType.DEFAULT,
+                    TokenType.RBRACE
+                ):
+                    stmt = self.parse_statement()
+                    if stmt is not None:
+                        body.append(stmt)
+
+                cases.append(Case(sign * val.value, body))
+
+            elif self.accept(TokenType.DEFAULT):
+                if default is not None:
+                    raise SyntaxError('duplicate default label')
+
                 self.expect(TokenType.COLON)
-                body = []
-                while self.current().type not in [TokenType.CASE, TokenType.DEFAULT, TokenType.RBRACE]:
-                    body.append(self.parse_statement())
-                default = body
+                default = []
+
+                while self.current().type not in (
+                    TokenType.CASE,
+                    TokenType.RBRACE
+                ):
+                    stmt = self.parse_statement()
+                    if stmt is not None:
+                        default.append(stmt)
+
             else:
-                raise SyntaxError("Expected case or default")
+                raise SyntaxError(
+                    'Expected case, default, or } in switch'
+                )
+
         self.expect(TokenType.RBRACE)
         return Switch(expr, cases, default)
+
     def parse_expression(self):
-        return self.parse_add_sub()
-    def parse_add_sub(self):
-        left = self.parse_mul_div()
-        while self.current().type in [TokenType.PLUS, TokenType.MINUS]:
-            op = self.current()
+        return self.parse_add()
+
+    def parse_add(self):
+        node = self.parse_mul()
+
+        while self.current().type in (
+            TokenType.PLUS,
+            TokenType.MINUS
+        ):
+            op = self.current().type.name
             self.pos += 1
-            right = self.parse_mul_div()
-            left = BinaryOp(left, op.type.name, right)
-        return left
-    def parse_mul_div(self):
-        left = self.parse_primary()
-        while self.current().type in [TokenType.MULTIPLY, TokenType.DIVIDE]:
-            op = self.current()
+            node = BinaryOp(node, op, self.parse_mul())
+
+        return node
+
+    def parse_mul(self):
+        node = self.parse_unary()
+
+        while self.current().type in (
+            TokenType.MULTIPLY,
+            TokenType.DIVIDE
+        ):
+            op = self.current().type.name
             self.pos += 1
-            right = self.parse_primary()
-            left = BinaryOp(left, op.type.name, right)
-        return left
+            node = BinaryOp(node, op, self.parse_unary())
+
+        return node
+
+    def parse_unary(self):
+        if self.accept(TokenType.MINUS):
+            return UnaryOp('MINUS', self.parse_unary())
+
+        if self.accept(TokenType.PLUS):
+            return UnaryOp('PLUS', self.parse_unary())
+
+        return self.parse_primary()
+
     def parse_primary(self):
-        token = self.current()
-        if token.type in [TokenType.NUMBER, TokenType.FLOAT_NUMBER]:
+        t = self.current()
+
+        if t.type in (TokenType.NUMBER, TokenType.FLOAT_NUMBER):
             self.pos += 1
-            return Number(token.value)
-        elif token.type == TokenType.IDENTIFIER:
+            return Number(t.value)
+
+        if t.type == TokenType.IDENTIFIER:
             self.pos += 1
-            return Variable(token.value)
-        elif token.type == TokenType.LPAREN:
-            self.pos += 1
-            expr = self.parse_expression()
+            return Variable(t.value)
+
+        if self.accept(TokenType.LPAREN):
+            node = self.parse_expression()
             self.expect(TokenType.RPAREN)
-            return expr
-        
-    def parse_tuer(self):
-        self.eat(TokenType.TUER)
-        self.expect(TokenType.LPAREN)
-        format_str = self.expect(TokenType.STRING).value
-        self.expect(TokenType.COMMA)
-        var_name = self.expect(TokenType.IDENTIFIER).value
-        self.expect(TokenType.RPAREN)
-        self.expect(TokenType.SEMICOLON)
-        return ('tuer', format_str, var_name)
-    else:
-        raise SyntaxError(f"Unexpected token: {token}")
+            return node
+
+        raise SyntaxError(
+            f"Expected expression, got {t.type.name} "
+            f"at line {t.line}, column {t.column}"
+        )
