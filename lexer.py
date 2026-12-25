@@ -1,80 +1,102 @@
 import re
 from tokens import Token, TokenType
-#niggre
+
+
 class Lexer:
-  def __init__(self, source):
-    self.source = source 
-    self.pos = 0
-    self.line = 1
-    self.col = 1
-    self.patterns = [
+    PATTERNS = [
+        (r'\s+', None),
+        (r'//[^\n]*', None),
+
         (r'\d+\.\d+', TokenType.FLOAT_NUMBER),
         (r'\d+', TokenType.NUMBER),
-        (r'"[^"]*"', TokenType.STRING),
+        (r'"(?:\\.|[^"\\])*"', TokenType.STRING),
+
         (r'int\b', TokenType.INT),
         (r'float\b', TokenType.FLOAT),
         (r'intr\b', TokenType.INTR),
+
         (r'switch\b', TokenType.SWITCH),
         (r'case\b', TokenType.CASE),
         (r'default\b', TokenType.DEFAULT),
         (r'break\b', TokenType.BREAK),
+
         (r'printf\b', TokenType.PRINTF),
         (r'scanf\b', TokenType.SCANF),
-        (r'tuer\b', TokenTypen.TUER),
-        (r'[a-zA-Z_][a-zA-Z0-9_]*', TokenType.IDENTIFIER),
+        (r'tuer\b', TokenType.TUER),
+
+        (r'==', TokenType.EQUALS),
+        (r'[A-Za-z_][A-Za-z0-9_]*', TokenType.IDENTIFIER),
+
         (r'\+', TokenType.PLUS),
         (r'-', TokenType.MINUS),
         (r'\*', TokenType.MULTIPLY),
         (r'/', TokenType.DIVIDE),
         (r'=', TokenType.ASSIGN),
-        (r'==', TokenType.EQUALS),
+
         (r'\(', TokenType.LPAREN),
         (r'\)', TokenType.RPAREN),
         (r'\{', TokenType.LBRACE),
         (r'\}', TokenType.RBRACE),
+
         (r';', TokenType.SEMICOLON),
         (r',', TokenType.COMMA),
         (r':', TokenType.COLON),
     ]
 
+    def __init__(self, source):
+        self.source = source
+        self.pos = 0
+        self.line = 1
+        self.column = 1
 
-def next.token(self):
-    if self.pos >= len(self.source):
-      return Token(TokenType.EOF, None, self.line
-, sel.col)
-      
-      for pattern, token_type in self.patterns:
-        regex = re.compile(pattern)
-        match = regex.match(self source, self pos)
+    def next_token(self):
+        while self.pos < len(self.source):
+            for pattern, kind in self.PATTERNS:
+                match = re.match(pattern, self.source[self.pos:])
 
-        if match:
-          value = match.group(0)
-          start_col = self.col
-          self.pos = match.end()
-          self.col += len(value)
+                if not match:
+                    continue
 
-          if token_type is None:
-            if '\n' in value:
-            self.line += value.count('\n')
-            self.col = 1
-            return self.next_token()
+                value = match.group(0)
+                line = self.line
+                col = self.column
 
-       if token_type
-in [TokenType.NUMBER, TokenType.FLOAT_NUMBER]:
-                    value = float(value) if '.' in value else int(value)
-                elif token_type == TokenType.STRING:
-                    value = value[1:-1]
-                
-                return Token(token_type, value, self.line, start_col)
-        raise SyntaxError(f"Unknown char ate ln {self.line}, col {self.col}")
+                self.pos += len(value)
+
+                lines = value.split('\n')
+                if len(lines) > 1:
+                    self.line += len(lines) - 1
+                    self.column = len(lines[-1]) + 1
+                else:
+                    self.column += len(value)
+
+                if kind is None:
+                    break
+
+                if kind == TokenType.NUMBER:
+                    value = int(value)
+                elif kind == TokenType.FLOAT_NUMBER:
+                    value = float(value)
+                elif kind == TokenType.STRING:
+                    value = bytes(
+                        value[1:-1], 'utf-8'
+                    ).decode('unicode_escape')
+
+                return Token(kind, value, line, col)
+            else:
+                raise SyntaxError(
+                    f"Unexpected character {self.source[self.pos]!r} "
+                    f"at line {self.line}, column {self.column}"
+                )
+
+        return Token(TokenType.EOF, None, self.line, self.column)
+
     def tokenize(self):
-        tokens = []
+        result = []
+
         while True:
             token = self.next_token()
-            tokens.append(token)
+            result.append(token)
+
             if token.type == TokenType.EOF:
-                break
-        return tokens
-
-
-      
+                return result
