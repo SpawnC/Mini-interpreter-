@@ -1,51 +1,68 @@
 from dataclasses import dataclass
-from typing import List, Any, Optional
-#niggre
-@dataclass
-class Node:
-    pass
+from typing import Any, List, Optional
+
 
 @dataclass
-class Number(Node):
+class Number:
     value: Any
 
-@dataclass
-class Variable(Node):
-    name: str
 
 @dataclass
-class BinaryOp(Node):
-    left: Node
+class Variable:
+    name: str
+
+
+@dataclass
+class BinaryOp:
+    left: Any
     op: str
-    right: Node
+    right: Any
+
 
 @dataclass
-class Declaration(Node):
-    var_type: str 
+class UnaryOp:
+    op: str
+    operand: Any
+
+
+@dataclass
+class Declaration:
+    var_type: Optional[str]
     name: str
-    value: Optional[Node]
+    value: Optional[Any]
+
 
 @dataclass
-class Printf(Node):
+class Printf:
     format_str: str
-    args: List[Node]
+    args: List[Any]
+
 
 @dataclass
-class Scanf(Node):
+class Scanf:
     format_str: str
     args: List[str]
 
-@dataclass
-class Switch(Node):
-    expr: Node
-    cases: List['Case']
-    default: Optional[List[Node]]
 
 @dataclass
-class Case(Node):
+class Switch:
+    expr: Any
+    cases: List[Any]
+    default: Optional[List[Any]]
+
+
+@dataclass
+class Case:
     value: Any
-    body: List[Node]
+    body: List[Any]
+
 
 @dataclass
-class Program(Node):
-    statements: List[Node]
+class Program:
+    statements: List[Any]
+
+
+@dataclass
+class Tuer:
+    format_str: str
+    var_name: str
