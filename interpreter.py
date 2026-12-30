@@ -73,14 +73,16 @@ class Interpreter:
             iterator = iter(values)
 
             def replace(m):
+                spec = m.group(0)
+                if spec == '%%':
+                    return '%'
+
                 try:
                     value = next(iterator)
                 except StopIteration:
                     raise ValueError(
                         'printf: not enough arguments for format string'
                     )
-
-                spec = m.group(0)
 
                 if spec in ('%i', '%d'):
                     return str(int(value))
@@ -92,9 +94,6 @@ class Interpreter:
                     )
                 if spec == '%s':
                     return str(value)
-                if spec == '%%':
-                    return '%'
-
                 raise ValueError(
                     f'Unsupported format specifier {spec}'
                 )
